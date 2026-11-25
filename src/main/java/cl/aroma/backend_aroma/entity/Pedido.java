@@ -24,6 +24,8 @@ public class Pedido {
     private String comuna;
     private String region;
     private String metodoPago;
+    private Integer descuentoRuleta = 0;
+    private String cuponAplicado;
     private Integer total;
     private String estado = "Pendiente";
 
@@ -64,6 +66,12 @@ public class Pedido {
 
     public String getMetodoPago() { return metodoPago; }
     public void setMetodoPago(String metodoPago) { this.metodoPago = metodoPago; }
+
+    public Integer getDescuentoRuleta() { return descuentoRuleta; }
+    public void setDescuentoRuleta(Integer descuentoRuleta) { this.descuentoRuleta = descuentoRuleta; }
+
+    public String getCuponAplicado() { return cuponAplicado; }
+    public void setCuponAplicado(String cuponAplicado) { this.cuponAplicado = cuponAplicado; }
 
     public Integer getTotal() { return total; }
     public void setTotal(Integer total) { this.total = total; }

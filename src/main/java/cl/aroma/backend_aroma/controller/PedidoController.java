@@ -2,6 +2,7 @@ package cl.aroma.backend_aroma.controller;
 
 import cl.aroma.backend_aroma.entity.DetallePedido;
 import cl.aroma.backend_aroma.entity.Pedido;
+import cl.aroma.backend_aroma.repository.CuponRuletaRepository;
 import cl.aroma.backend_aroma.repository.PedidoRepository;
 import cl.aroma.backend_aroma.repository.ProductoRepository;
 import org.springframework.http.HttpStatus;
@@ -13,23 +14,27 @@ import java.util.*;
 
 @RestController
 @RequestMapping("/api/pedidos")
+@SuppressWarnings({"unchecked", "rawtypes"})
 public class PedidoController {
 
     private final PedidoRepository pedidoRepository;
     private final ProductoRepository productoRepository;
+    private final CuponRuletaRepository cuponRuletaRepository;
 
     public PedidoController(
             PedidoRepository pedidoRepository,
-            ProductoRepository productoRepository
+            ProductoRepository productoRepository,
+            CuponRuletaRepository cuponRuletaRepository
     ) {
         this.pedidoRepository = pedidoRepository;
         this.productoRepository = productoRepository;
+        this.cuponRuletaRepository = cuponRuletaRepository;
     }
 
     @GetMapping
-    public List<java.util.Map<String, Object>> listarPedidos() {
+    public List listarPedidos() {
         List<Pedido> pedidos = pedidoRepository.findAllByOrderByIdDesc();
-        List<java.util.Map<String, Object>> respuesta = new ArrayList<>();
+        List respuesta = new ArrayList<>();
 
         for (Pedido p : pedidos) {
             Map<String, Object> item = new LinkedHashMap<>();
@@ -49,6 +54,8 @@ public class PedidoController {
             ));
             item.put("metodoPago", p.getMetodoPago());
             item.put("productos", p.getProductos());
+            item.put("descuentoRuleta", p.getDescuentoRuleta() != null ? p.getDescuentoRuleta() : 0);
+            item.put("cuponAplicado", p.getCuponAplicado() != null ? p.getCuponAplicado() : "");
             item.put("total", p.getTotal());
             item.put("estado", p.getEstado());
             respuesta.add(item);
@@ -59,11 +66,10 @@ public class PedidoController {
 
     @PostMapping
     @Transactional
-    @SuppressWarnings("unchecked")
     public ResponseEntity<?> crearPedido(@RequestBody Map<String, Object> payload) {
         Map<String, Object> cliente = (Map<String, Object>) payload.getOrDefault("cliente", Map.of());
         Map<String, Object> despacho = (Map<String, Object>) payload.getOrDefault("despacho", Map.of());
-        List<java.util.Map<String, Object>> items = (List<java.util.Map<String, Object>>) payload.getOrDefault("productos", List.of());
+        List items = (List) payload.getOrDefault("productos", List.of());
 
         Pedido pedido = new Pedido();
         pedido.setNumeroOrden(String.valueOf(payload.getOrDefault("numeroOrden", "ORD-" + System.currentTimeMillis())));
@@ -76,11 +82,28 @@ public class PedidoController {
         pedido.setComuna(String.valueOf(despacho.getOrDefault("comuna", "")));
         pedido.setRegion(String.valueOf(despacho.getOrDefault("region", "")));
         pedido.setMetodoPago(String.valueOf(payload.getOrDefault("metodoPago", "")));
+
+        Object descObj = payload.get("descuentoRuleta");
+        pedido.setDescuentoRuleta(descObj instanceof Number ? ((Number) descObj).intValue() : 0);
+
+        Object cuponObj = payload.get("cuponAplicado");
+        String cuponTexto = cuponObj != null ? String.valueOf(cuponObj) : null;
+        pedido.setCuponAplicado(cuponTexto);
+
         pedido.setTotal(((Number) payload.getOrDefault("total", 0)).intValue());
         pedido.setEstado("Pendiente");
 
+        if (cuponTexto != null && !cuponTexto.isBlank()) {
+            String codigoSolo = cuponTexto.split("\\s+")[0].trim();
+            cuponRuletaRepository.findByCodigoIgnoreCase(codigoSolo).ifPresent(cupon -> {
+                cupon.setUsado(true);
+                cuponRuletaRepository.save(cupon);
+            });
+        }
+
         List<DetallePedido> detalles = new ArrayList<>();
-        for (Map<String, Object> prodMap : items) {
+        for (Object itemObj : items) {
+            Map prodMap = (Map) itemObj;
             DetallePedido det = new DetallePedido();
             Object idObj = prodMap.get("id");
             Long prodId = idObj instanceof Number ? ((Number) idObj).longValue() : null;
